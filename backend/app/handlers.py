@@ -17,18 +17,45 @@ def should_ignore_voice(audio_chunk: bytes) -> bool:
     return False
 
 
+MAX_PENDING_CHUNKS = 60  # ~12 s of 200 ms chunks
+
+
+async def _init_deepgram(sid: str, role: str):
+    """Opens the Deepgram socket in the background so the browser's connect isn't delayed by the handshake."""
+    key = deepgram.WS_KEY[role]
+    ws = await deepgram.connect(sid, role)
+    session = active_sessions.get(sid)
+    if not session:  # the browser left while we were connecting
+        if ws:
+            await deepgram.close(sid, ws)
+        return
+
+    session["connecting"].discard(key)
+    pending, session["pending"][key] = session["pending"][key], []
+    if ws is None:
+        logger.error(f"[{sid}] Deepgram ({role}) connection failed — running without that transcription")
+        await sio.emit("error", {"message": "Transcription service unavailable. Check API keys."}, to=sid)
+        return
+
+    session[key] = ws
+    for chunk in pending:  # audio captured while the handshake was in progress
+        await ws.send(chunk)
+    logger.info(f"[{sid}] Real-time audio processing initialized ({role})")
+
+
+def _start_deepgram(sid: str, session: dict, role: str):
+    key = deepgram.WS_KEY[role]
+    if session[key] is None and key not in session["connecting"]:
+        session["connecting"].add(key)
+        asyncio.create_task(_init_deepgram(sid, role))
+
+
 @sio.on("connect")
 async def handle_connect(sid, environ):
     logger.info(f"[{sid}] Socket client connected")
     session = new_session()
     active_sessions[sid] = session
-    session["ws"] = await deepgram.connect(sid, "interviewer")
-
-    if session["ws"]:
-        logger.info(f"[{sid}] Real-time audio processing initialized")
-    else:
-        logger.error(f"[{sid}] Deepgram connection failed — session will run without transcription")
-        await sio.emit("error", {"message": "Transcription service unavailable. Check API keys."}, to=sid)
+    _start_deepgram(sid, session, "interviewer")
 
 
 @sio.on("set_options")
@@ -50,9 +77,9 @@ async def handle_set_options(sid, data=None):
     if not session["auto"]:
         answering.cancel_auto(session)
 
-    if data.get("candidate") and session["ws_user"] is None:
-        session["ws_user"] = await deepgram.connect(sid, "candidate")
-    logger.info(f"[{sid}] Options: auto={session['auto']} candidate_stream={session['ws_user'] is not None}")
+    if data.get("candidate"):
+        _start_deepgram(sid, session, "candidate")
+    logger.info(f"[{sid}] Options: auto={session['auto']} candidate_stream={bool(data.get('candidate'))}")
 
 
 @sio.on("set_resume")
@@ -75,6 +102,11 @@ async def _forward_audio(sid, data, key):
 
         ws = session[key]
         if ws is None:
+            # Still handshaking with Deepgram: keep the audio so the first words aren't lost
+            if key in session["connecting"] and isinstance(data, (bytes, bytearray)):
+                pending = session["pending"][key]
+                if len(pending) < MAX_PENDING_CHUNKS:
+                    pending.append(bytes(data))
             return
 
         if isinstance(data, str) and data == "KeepAlive":

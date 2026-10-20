@@ -1,6 +1,6 @@
 import React from 'react';
 
-export function Header({ isRecording, isPaused, status, onOpenSettings, onDownload, hasTranscript }) {
+export function Header({ isRecording, isPaused, status, serverStatus, onOpenSettings, onDownload, hasTranscript }) {
     return (
         <header className="flex items-center justify-between px-3 py-2.5 md:px-8 md:py-4 backdrop-blur-xl bg-white/5 border-b border-white/10 shrink-0 z-10 shadow-lg shadow-black/20"
             style={{ paddingTop: 'max(0.625rem, var(--safe-top))' }}
@@ -36,6 +36,12 @@ export function Header({ isRecording, isPaused, status, onOpenSettings, onDownlo
                         </span>
                         <span className="text-[10px] md:text-xs font-semibold text-amber-400 tracking-wide uppercase">Paused</span>
                     </div>
+                )}
+                {!isRecording && serverStatus === 'waking' && (
+                    <span className="text-[10px] md:text-xs font-semibold text-amber-300 animate-pulse">Waking server…</span>
+                )}
+                {!isRecording && serverStatus === 'ready' && (
+                    <span className="text-[10px] md:text-xs font-semibold text-emerald-400">● Server ready</span>
                 )}
                 {hasTranscript && (
                     <button

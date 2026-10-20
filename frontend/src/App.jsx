@@ -5,11 +5,31 @@ import { Console } from './components/Console';
 import { Controls } from './components/Controls';
 import { UserManual } from './components/UserManual';
 import { Sidebar } from './components/Sidebar';
+import { BACKEND_URL } from './config';
 
 export default function App() {
   const { audioSource, setAudioSource, autoAnswer, setAutoAnswer, answerLength, setAnswerLength, jobContext, setJobContext, regenerate, isRecording, status, notice, dismissNotice, isPaused, transcript, interimTranscript, resume, resumeLoading, resumeError, uploadResume, removeResume, startRecording, stopRecording, togglePause, requestAnswer, deleteTranscript, clearTranscript } = useInterviewCopilot();
 
   const [showProfile, setShowProfile] = useState(false);
+
+  // Wake a sleeping (free-tier) backend as soon as the page opens, so Start Session isn't slow later
+  const [serverStatus, setServerStatus] = useState('waking'); // 'waking' | 'ready'
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      for (let attempt = 0; attempt < 40 && !cancelled; attempt++) {
+        try {
+          const res = await fetch(`${BACKEND_URL}/`, { cache: 'no-store' });
+          if (res.ok) {
+            if (!cancelled) setServerStatus('ready');
+            return;
+          }
+        } catch { /* still waking up */ }
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   const [fontScale, setFontScaleState] = useState(() => {
     try {
@@ -63,7 +83,7 @@ export default function App() {
 
   return (
     <div className="flex flex-col h-[100dvh] w-full overflow-hidden bg-gradient-to-br from-slate-950 via-indigo-950/80 to-slate-950 text-slate-100 font-sans selection:bg-indigo-500/30">
-      <Header isRecording={isRecording} isPaused={isPaused} status={status} onOpenSettings={() => setShowProfile(true)} onDownload={downloadTranscript} hasTranscript={transcript.length > 0} />
+      <Header isRecording={isRecording} isPaused={isPaused} status={status} serverStatus={serverStatus} onOpenSettings={() => setShowProfile(true)} onDownload={downloadTranscript} hasTranscript={transcript.length > 0} />
       {notice && (
         <div role="alert" className="flex items-start gap-2 px-3 py-2 md:px-8 text-xs md:text-sm text-amber-200 bg-amber-500/10 border-b border-amber-500/30 shrink-0">
           <span>⚠️</span>

@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { io } from 'socket.io-client';
 import NoSleep from 'nosleep.js';
 
-const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || "http://127.0.0.1:8000";
+import { BACKEND_URL } from '../config';
 const RESUME_STORAGE_KEY = 'helply_resume';
 const AUDIO_SOURCE_KEY = 'helply_audio_source';
 
@@ -311,7 +311,7 @@ export function useInterviewCopilot() {
             // Log connection errors — do NOT stopRecording here (that breaks local too)
             socketRef.current.on('connect_error', (err) => {
                 console.error('[Socket] Connection error:', err.message, '| Backend URL:', backendUrl);
-                setNotice("Can't reach the server. Retrying… (it may be waking up)");
+                setNotice(`Can't reach the server at ${backendUrl}. Retrying… (a free server can take up to a minute to wake up)`);
             });
 
             // Handle backend error events (e.g. Deepgram failure)

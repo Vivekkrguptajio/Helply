@@ -16,6 +16,8 @@ def new_session() -> dict[str, Any]:
         "auto": False,       # answer automatically when the interviewer finishes a question
         "answering": False,
         "auto_task": None,
+        "connecting": set(),                      # keys ("ws"/"ws_user") whose Deepgram socket is still opening
+        "pending": {"ws": [], "ws_user": []},     # audio that arrived before that socket was ready
     }
 
 
