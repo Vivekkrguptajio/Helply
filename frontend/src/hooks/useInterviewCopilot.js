@@ -27,13 +27,14 @@ function loadContext() {
     }
 }
 
+// Desktop browsers can capture system audio (interviewer only, your mic is never used), so that is the default.
+// 'both' also records your own mic, so it is never remembered: it must be picked on purpose each time.
 function loadAudioSource() {
     try {
         const saved = localStorage.getItem(AUDIO_SOURCE_KEY);
-        return ['mic', 'system', 'both'].includes(saved) ? saved : 'mic';
-    } catch {
-        return 'mic';
-    }
+        if (saved === 'mic' || saved === 'system') return saved;
+    } catch { /* storage unavailable */ }
+    return navigator.mediaDevices?.getDisplayMedia ? 'system' : 'mic';
 }
 
 function loadAutoAnswer() {
@@ -193,6 +194,8 @@ export function useInterviewCopilot() {
     }, [startKeepAlive, stopKeepAlive]);
 
     const setAudioSource = useCallback((source) => {
+        // Only 'mic' or 'system' exist in the UI; 'system' never touches your microphone
+        if (source !== 'mic' && source !== 'system') return;
         setAudioSourceState(source);
         try { localStorage.setItem(AUDIO_SOURCE_KEY, source); } catch { /* ignore */ }
     }, []);

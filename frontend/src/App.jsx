@@ -83,7 +83,7 @@ export default function App() {
 
   return (
     <div className="flex flex-col h-[100dvh] w-full overflow-hidden bg-gradient-to-br from-slate-950 via-indigo-950/80 to-slate-950 text-slate-100 font-sans selection:bg-indigo-500/30">
-      <Header isRecording={isRecording} isPaused={isPaused} status={status} serverStatus={serverStatus} onOpenSettings={() => setShowProfile(true)} onDownload={downloadTranscript} hasTranscript={transcript.length > 0} />
+      <Header isRecording={isRecording} isPaused={isPaused} status={status} audioSource={audioSource} serverStatus={serverStatus} onOpenSettings={() => setShowProfile(true)} onDownload={downloadTranscript} hasTranscript={transcript.length > 0} />
       {notice && (
         <div role="alert" className="flex items-start gap-2 px-3 py-2 md:px-8 text-xs md:text-sm text-amber-200 bg-amber-500/10 border-b border-amber-500/30 shrink-0">
           <span>⚠️</span>

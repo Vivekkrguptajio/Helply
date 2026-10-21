@@ -22,8 +22,8 @@ export function Controls({ audioSource, onChangeAudioSource, autoAnswer, onChang
                             </span>
                             <span className="font-semibold">{resume ? 'Edit ›' : 'Add ›'}</span>
                         </button>
-                        <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-white/5 border border-white/10 text-xs md:text-sm font-semibold">
-                            {[['mic', '🎙️ Mic'], ['system', '🔊 System'], ['both', '🎙️+🔊 Both']].map(([value, label]) => (
+                        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white/5 border border-white/10 text-xs md:text-sm font-semibold">
+                            {[['mic', '🎙️ My Microphone'], ['system', '🔊 System Audio (screen share)']].map(([value, label]) => (
                                 <button
                                     key={value}
                                     onClick={() => onChangeAudioSource(value)}
@@ -35,9 +35,9 @@ export function Controls({ audioSource, onChangeAudioSource, autoAnswer, onChang
                         </div>
                         <p className="text-[11px] md:text-xs text-zinc-500 px-1">
                             {audioSource === 'both'
-                                ? "Best for calls: hears the interviewer (system audio) AND you (mic), and answers only the interviewer's questions. Use earphones so your mic doesn't pick up their voice. Desktop Chrome/Edge: choose \"Entire screen\" and tick \"Share system audio\"."
+                                ? "Hears the interviewer (system audio) AND your own mic (shown as 'You', context only). Choose System instead if you don't want your voice captured at all. Use earphones so your mic doesn't pick up their voice. Desktop Chrome/Edge: choose \"Entire screen\" and tick \"Share system audio\"."
                                 : audioSource === 'system'
-                                    ? 'Captures only the call/computer sound (the interviewer). Your voice is ignored, so no Pause needed. Desktop Chrome/Edge: choose "Entire screen" and tick "Share system audio".'
+                                    ? 'Captures ONLY the call/computer sound (the interviewer). Your microphone is never used, so your voice is not captured and no Pause is needed. Desktop Chrome/Edge: choose "Entire screen" and tick "Share system audio".'
                                     : 'Listens through your microphone. Use Pause while you speak your answer.'}
                         </p>
                         <label className="flex items-center gap-2 px-1 text-xs md:text-sm text-zinc-300 cursor-pointer select-none">
