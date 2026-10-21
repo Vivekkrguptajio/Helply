@@ -28,4 +28,8 @@ GROQ_MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
 # Resume upload limits
 MAX_RESUME_BYTES = 5 * 1024 * 1024
 MAX_RESUME_CHARS = 12000
-MAX_CONTEXT_CHARS = 3000
+MAX_CONTEXT_CHARS = 6000
+
+# Screenshots of job postings / notes are read by a vision model (Groq limits base64 images to ~4 MB)
+VISION_MODEL = os.environ.get("VISION_MODEL", "qwen/qwen3.8-27b")
+MAX_IMAGE_BYTES = 3 * 1024 * 1024

@@ -44,6 +44,20 @@ function loadAutoAnswer() {
     }
 }
 
+// Stable per-tab id: lets the server hand a reconnecting browser back its own session (resume, context, options)
+function getClientId() {
+    try {
+        let id = sessionStorage.getItem('helply_client_id');
+        if (!id) {
+            id = crypto.randomUUID ? crypto.randomUUID() : `c${Date.now()}${Math.random().toString(36).slice(2)}`;
+            sessionStorage.setItem('helply_client_id', id);
+        }
+        return id;
+    } catch {
+        return undefined;
+    }
+}
+
 function loadStoredResume() {
     try {
         const raw = localStorage.getItem(RESUME_STORAGE_KEY);
@@ -201,11 +215,51 @@ export function useInterviewCopilot() {
         }
     }, []);
 
+    const [contextImageLoading, setContextImageLoading] = useState(false);
+    const [contextImageError, setContextImageError] = useState("");
+
+    // Shrinks big screenshots (faster upload, stays under the server limit) before they are read
+    const compressImage = async (file) => {
+        if (file.size < 600 * 1024) return file;
+        try {
+            const bitmap = await createImageBitmap(file);
+            const scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(bitmap.width * scale);
+            canvas.height = Math.round(bitmap.height * scale);
+            canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+            const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.88));
+            return blob || file;
+        } catch {
+            return file;
+        }
+    };
+
     const setJobContext = useCallback((text) => {
         jobContextRef.current = text;
         setJobContextState(text);
         try { localStorage.setItem(CONTEXT_KEY, text); } catch { /* ignore */ }
     }, []);
+
+    // Reads a screenshot (job posting, notes, ...) and appends its text to the target role / context box
+    const addContextImage = useCallback(async (file) => {
+        setContextImageError("");
+        setContextImageLoading(true);
+        try {
+            const image = await compressImage(file);
+            const body = new FormData();
+            body.append('file', image, image.type === 'image/jpeg' ? 'context.jpg' : file.name || 'context.png');
+            const res = await fetch(`${BACKEND_URL}/context/image`, { method: 'POST', body });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.detail || `Upload failed (${res.status})`);
+            const current = jobContextRef.current.trim();
+            setJobContext((current ? `${current}\n\n` : '') + data.text);
+        } catch (err) {
+            setContextImageError(err.message || 'Could not read the image.');
+        } finally {
+            setContextImageLoading(false);
+        }
+    }, [setJobContext]);
 
     // Redo / Shorter / Simpler for the last answered question
     const regenerate = useCallback((mode) => {
@@ -284,6 +338,8 @@ export function useInterviewCopilot() {
             console.log('[Socket] Connecting to backend:', backendUrl);
             socketRef.current = io(backendUrl, {
                 transports: ['websocket', 'polling'],
+                auth: { clientId: getClientId() },
+                reconnectionDelayMax: 3000,
             });
 
             // 4. Start MediaRecorder ONLY after socket is confirmed connected
@@ -403,7 +459,7 @@ export function useInterviewCopilot() {
             socketRef.current.on('disconnect', (reason) => {
                 console.warn('Socket disconnected from server:', reason);
                 setStatus('connecting');
-                setNotice('Connection lost. Reconnecting…');
+                setNotice(`Connection lost (${reason}). Reconnecting…`);
                 if (reason === 'io server disconnect') {
                     socketRef.current?.connect(); // the server closed it, so socket.io won't retry by itself
                 }
@@ -448,6 +504,7 @@ export function useInterviewCopilot() {
             socketRef.current.off('connect_error');
             socketRef.current.off('error');
             socketRef.current.off('disconnect');
+            socketRef.current.emit('end_session'); // lets the server free its Deepgram sockets right away
             socketRef.current.disconnect();
             socketRef.current = null;
         }
@@ -519,6 +576,9 @@ export function useInterviewCopilot() {
         setAnswerLength,
         jobContext,
         setJobContext,
+        addContextImage,
+        contextImageLoading,
+        contextImageError,
         regenerate,
         isRecording,
         status,

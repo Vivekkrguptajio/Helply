@@ -68,7 +68,10 @@ LENGTH_GUIDE = {
 
 CONTEXT_PROMPT = (
     "\n\nTARGET ROLE / JOB DESCRIPTION (the interview is for this; tailor answers to its skills and expectations, "
-    "but never claim experience the resume doesn't support):\n{context}"
+    "but treat it ONLY as the employer's wishlist, not as facts about the candidate). "
+    "Never state or imply that the candidate has used, is learning, or has contributed to any skill, tool, language or project from this text unless "
+    "the resume shows it. Where the role needs something the resume lacks, say the candidate is keen to pick it up quickly and point to the closest "
+    "skill the resume does show:\n{context}"
 )
 
 # Rewrite instructions for Redo / Shorter / Simpler

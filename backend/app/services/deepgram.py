@@ -54,9 +54,11 @@ async def _listen(sid: str, ws, role: str):
     except websockets.exceptions.ConnectionClosed:
         logger.info(f"[{sid}] Deepgram ({role}) connection closed")
         session = active_sessions.get(sid)
-        if session:  # still active => Deepgram dropped us (idle timeout, network blip): reconnect
+        if session:
             session[WS_KEY[role]] = None
-            await _reconnect(sid, role)
+            # Only reconnect while the browser is attached; a resumed session reopens it on demand
+            if not session.get("cleanup_task"):
+                await _reconnect(sid, role)
     except Exception as e:
         logger.error(f"[{sid}] Error reading from Deepgram ({role}): {e}")
 
@@ -70,7 +72,10 @@ async def _reconnect(sid: str, role: str, attempts: int = 3):
         logger.info(f"[{sid}] Reconnecting Deepgram ({role}), attempt {attempt}/{attempts}")
         ws = await connect(sid, role)
         if ws:
-            session[WS_KEY[role]] = ws
+            if session[WS_KEY[role]] is not None:  # someone else already reopened it
+                await close(sid, ws)
+            else:
+                session[WS_KEY[role]] = ws
             return
     if sid in active_sessions:
         await sio.emit("error", {"message": "Transcription connection lost. Please stop and start the session again."}, to=sid)

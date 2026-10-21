@@ -59,6 +59,13 @@ def test_user_message_includes_history_only_when_present():
     assert "Interviewer: Hi" in msg and "Candidate (the user): Hello" in msg and msg.endswith("Q?")
 
 
+def test_vision_output_is_cleaned():
+    from app.services.vision import clean_extracted
+
+    raw = "```text\nSoftware Engineer\n\n\n\nSkills:   Python,  Java\n```"
+    assert clean_extracted(raw) == "Software Engineer\n\nSkills: Python, Java"
+
+
 def test_history_merges_same_speaker_and_is_capped():
     s = new_session()
     add_history(s, "candidate", "one")

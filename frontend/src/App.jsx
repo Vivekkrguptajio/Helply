@@ -8,7 +8,7 @@ import { Sidebar } from './components/Sidebar';
 import { BACKEND_URL } from './config';
 
 export default function App() {
-  const { audioSource, setAudioSource, autoAnswer, setAutoAnswer, answerLength, setAnswerLength, jobContext, setJobContext, regenerate, isRecording, status, notice, dismissNotice, isPaused, transcript, interimTranscript, resume, resumeLoading, resumeError, uploadResume, removeResume, startRecording, stopRecording, togglePause, requestAnswer, deleteTranscript, clearTranscript } = useInterviewCopilot();
+  const { audioSource, setAudioSource, autoAnswer, setAutoAnswer, answerLength, setAnswerLength, jobContext, setJobContext, addContextImage, contextImageLoading, contextImageError, regenerate, isRecording, status, notice, dismissNotice, isPaused, transcript, interimTranscript, resume, resumeLoading, resumeError, uploadResume, removeResume, startRecording, stopRecording, togglePause, requestAnswer, deleteTranscript, clearTranscript } = useInterviewCopilot();
 
   const [showProfile, setShowProfile] = useState(false);
 
@@ -122,6 +122,9 @@ export default function App() {
         onRemoveResume={removeResume}
         jobContext={jobContext}
         onChangeJobContext={setJobContext}
+        onAddImage={addContextImage}
+        imageLoading={contextImageLoading}
+        imageError={contextImageError}
         fontScale={fontScale}
         onChangeFontScale={setFontScale}
       />

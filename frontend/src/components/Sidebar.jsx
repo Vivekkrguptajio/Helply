@@ -1,8 +1,11 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ResumeUpload } from './ResumeUpload';
 
 // Slide-in panel for settings that are set once and rarely changed (resume, target role).
-export function Sidebar({ open, onClose, resume, resumeLoading, resumeError, onUploadResume, onRemoveResume, jobContext, onChangeJobContext, fontScale, onChangeFontScale }) {
+export function Sidebar({ open, onClose, resume, resumeLoading, resumeError, onUploadResume, onRemoveResume, jobContext, onChangeJobContext, onAddImage, imageLoading, imageError, fontScale, onChangeFontScale }) {
+    const imageInputRef = useRef(null);
+    const addImages = (files) => Array.from(files || []).filter((f) => f.type.startsWith('image/')).forEach(onAddImage);
+
     useEffect(() => {
         if (!open) return;
         const onKey = (e) => { if (e.key === 'Escape') onClose(); };
@@ -40,12 +43,35 @@ export function Sidebar({ open, onClose, resume, resumeLoading, resumeError, onU
 
                     <section className="flex flex-col gap-2">
                         <h3 className="text-sm font-semibold text-zinc-200">🎯 Target role / job description</h3>
-                        <p className="text-xs text-zinc-500">Optional. Answers get tailored to this role and its skills.</p>
+                        <p className="text-xs text-zinc-500">Optional. Type or paste text, or add a screenshot (job posting, company page, notes) and its text is read for you. You can also paste an image into the box.</p>
+                        <input
+                            ref={imageInputRef}
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp"
+                            multiple
+                            className="hidden"
+                            onChange={(e) => { addImages(e.target.files); e.target.value = ''; }}
+                        />
+                        <button
+                            onClick={() => imageInputRef.current?.click()}
+                            disabled={imageLoading}
+                            className="w-full py-2 text-sm font-semibold text-indigo-300 bg-indigo-500/10 border border-dashed border-indigo-500/40 rounded-xl hover:bg-indigo-500/20 transition-colors disabled:opacity-60"
+                        >
+                            {imageLoading ? 'Reading image…' : '🖼️ Add screenshot / image'}
+                        </button>
+                        {imageError && <p className="text-xs text-rose-400">{imageError}</p>}
                         <textarea
                             value={jobContext}
                             onChange={(e) => onChangeJobContext(e.target.value)}
+                            onPaste={(e) => {
+                                const images = Array.from(e.clipboardData?.files || []).filter((f) => f.type.startsWith('image/'));
+                                if (images.length) {
+                                    e.preventDefault();
+                                    images.forEach(onAddImage);
+                                }
+                            }}
                             rows={7}
-                            maxLength={3000}
+                            maxLength={6000}
                             placeholder="e.g. Junior Java Backend Developer at XYZ. Spring Boot, REST APIs, MySQL, microservices..."
                             className="w-full rounded-lg bg-white/5 border border-white/10 p-2.5 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-indigo-400/60"
                         />
