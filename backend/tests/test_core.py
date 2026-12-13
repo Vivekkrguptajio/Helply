@@ -86,3 +86,12 @@ def test_resume_cleanup_fixes_pdf_glyph_artifacts():
     assert "workflows" in cleaned and "Classification" in cleaned
     assert "Project" in cleaned and "•" in cleaned
     assert not any(ord(c) < 32 and c not in "\n\t" for c in cleaned)
+
+
+def test_stream_start_detection():
+    from app.handlers import is_stream_start
+
+    assert is_stream_start(b"\x1a\x45\xdf\xa3rest")  # WebM
+    assert is_stream_start(b"OggSrest")
+    assert is_stream_start(b"\x00\x00\x00\x18ftypmp42")  # MP4 (Safari)
+    assert not is_stream_start(b"\x1f\x43\xb6\x75rest")  # a WebM cluster from mid-recording

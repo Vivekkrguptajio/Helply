@@ -23,6 +23,13 @@ async def _listen(sid: str, ws, role: str):
             if data.get("type") != "Results":
                 continue
 
+            if role == "interviewer" and data.get("from_finalize"):
+                # The reply to our Finalize (may be empty): let a waiting answer continue,
+                # after this message's words have been added below.
+                session = active_sessions.get(sid)
+                if session and session["finalized"]:
+                    session["finalized"].set()
+
             alts = data.get("channel", {}).get("alternatives", [])
             sentence = alts[0].get("transcript", "") if alts else ""
             if not sentence:
@@ -52,15 +59,19 @@ async def _listen(sid: str, ws, role: str):
                 interim = (session["buffer"] + " " + sentence).strip()
                 await sio.emit("interviewer_interim", {"text": interim}, to=sid)
     except websockets.exceptions.ConnectionClosed:
-        logger.info(f"[{sid}] Deepgram ({role}) connection closed")
-        session = active_sessions.get(sid)
-        if session:
-            session[WS_KEY[role]] = None
-            # Only reconnect while the browser is attached; a resumed session reopens it on demand
-            if not session.get("cleanup_task"):
-                await _reconnect(sid, role)
+        pass
     except Exception as e:
         logger.error(f"[{sid}] Error reading from Deepgram ({role}): {e}")
+        await close(sid, ws)
+
+    # Reached on clean closes too: the loop above ends without raising then.
+    session = active_sessions.get(sid)
+    if session and session[WS_KEY[role]] is ws:  # not one we replaced or closed on purpose
+        logger.info(f"[{sid}] Deepgram ({role}) connection closed")
+        session[WS_KEY[role]] = None
+        # Only reconnect while the browser is attached; a resumed session reopens it on demand
+        if not session.get("cleanup_task"):
+            await _reconnect(sid, role)
 
 
 async def _reconnect(sid: str, role: str, attempts: int = 3):
@@ -75,6 +86,8 @@ async def _reconnect(sid: str, role: str, attempts: int = 3):
             if session[WS_KEY[role]] is not None:  # someone else already reopened it
                 await close(sid, ws)
             else:
+                if role == "interviewer":
+                    session["need_header"] = True
                 session[WS_KEY[role]] = ws
             return
     if sid in active_sessions:
@@ -110,6 +123,21 @@ async def connect(sid: str, role: str = "interviewer"):
 
 async def send_keepalive(ws):
     await ws.send(json.dumps({"type": "KeepAlive"}))
+
+
+async def finalize(session: dict, timeout: float = 1.0):
+    """Asks Deepgram to turn whatever it has heard so far into final text, and waits for it."""
+    ws = session["ws"]
+    if ws is None:
+        return
+    session["finalized"] = done = asyncio.Event()
+    try:
+        await ws.send(json.dumps({"type": "Finalize"}))
+        await asyncio.wait_for(done.wait(), timeout)
+    except asyncio.TimeoutError:
+        pass  # nothing was left to flush
+    except Exception as e:
+        logger.error(f"Could not finalize transcription: {e}")
 
 
 async def close(sid: str, ws):

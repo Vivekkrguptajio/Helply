@@ -10,6 +10,17 @@ const AUTO_ANSWER_KEY = 'helply_auto_answer';
 const LENGTH_KEY = 'helply_answer_length';
 const CONTEXT_KEY = 'helply_job_context';
 
+// Changes the newest entry that matches, even if newer bubbles were added after it
+function updateLast(list, matches, change) {
+    for (let i = list.length - 1; i >= 0; i--) {
+        if (matches(list[i])) return list.map((item, j) => (j === i ? change(item) : item));
+    }
+    return null;
+}
+
+const isOpenQuestion = (item) => item.role === 'interviewer' && item.accumulating;
+const isStreaming = (item) => item.role === 'ai' && item.streaming;
+
 function loadLength() {
     try {
         const saved = localStorage.getItem(LENGTH_KEY);
@@ -161,8 +172,13 @@ export function useInterviewCopilot() {
     }, [applyResume]);
 
     const deleteTranscript = useCallback((index) => {
+        const item = transcript[index];
+        if (item && socketRef.current?.connected) {
+            socketRef.current.emit('delete_text', { text: item.text });
+        }
+        if (item?.accumulating) setInterimTranscript("");
         setTranscript(prev => prev.filter((_, i) => i !== index));
-    }, []);
+    }, [transcript]);
 
     const stopKeepAlive = useCallback(() => {
         if (keepAliveIntervalRef.current) {
@@ -182,16 +198,33 @@ export function useInterviewCopilot() {
         }, 3000);
     }, [stopKeepAlive]);
 
-    const togglePause = useCallback(() => {
-        const next = !isPausedRef.current;
-        isPausedRef.current = next;
-        setIsPaused(next);
-        if (next) {
+    // Pause the recorder itself: dropping chunks from a running recorder punches holes in the
+    // audio stream, and the transcription service can then stop understanding it.
+    const setPaused = useCallback((paused) => {
+        isPausedRef.current = paused;
+        setIsPaused(paused);
+        for (const recorder of [mediaRecorderRef.current, micRecorderRef.current]) {
+            if (paused && recorder?.state === 'recording') {
+                recorder.requestData(); // flush what was said before the pause
+                recorder.pause();
+            } else if (!paused && recorder?.state === 'paused') {
+                recorder.resume();
+            }
+        }
+        if (paused) {
+            // No more audio is coming, so have the words heard so far made final
+            setTimeout(() => {
+                if (isPausedRef.current && socketRef.current?.connected) {
+                    socketRef.current.emit('finalize');
+                }
+            }, 250);
             startKeepAlive();
         } else {
             stopKeepAlive();
         }
     }, [startKeepAlive, stopKeepAlive]);
+
+    const togglePause = useCallback(() => setPaused(!isPausedRef.current), [setPaused]);
 
     const setAudioSource = useCallback((source) => {
         // Only 'mic' or 'system' exist in the UI; 'system' never touches your microphone
@@ -317,20 +350,22 @@ export function useInterviewCopilot() {
             setStatus('connecting');
 
             // 2. Initialize MediaRecorder but DON'T start yet
-            const mediaRecorder = new MediaRecorder(stream);
-            mediaRecorderRef.current = mediaRecorder;
-
-            mediaRecorder.ondataavailable = (event) => {
-                if (event.data.size > 0 && socketRef.current?.connected && !isPausedRef.current) {
-                    socketRef.current.emit('audio_data', event.data);
-                }
+            const createRecorder = () => {
+                const recorder = new MediaRecorder(stream);
+                recorder.ondataavailable = (event) => {
+                    if (event.data.size > 0 && socketRef.current?.connected) {
+                        socketRef.current.emit('audio_data', event.data);
+                    }
+                };
+                mediaRecorderRef.current = recorder;
             };
+            createRecorder();
 
             if (micStreamRef.current) {
                 const micRecorder = new MediaRecorder(micStreamRef.current);
                 micRecorderRef.current = micRecorder;
                 micRecorder.ondataavailable = (event) => {
-                    if (event.data.size > 0 && socketRef.current?.connected && !isPausedRef.current) {
+                    if (event.data.size > 0 && socketRef.current?.connected) {
                         socketRef.current.emit('mic_audio', event.data);
                     }
                 };
@@ -367,6 +402,18 @@ export function useInterviewCopilot() {
                 }
             });
 
+            // The server opened a new transcription connection, which needs the audio from its start
+            // (the header is only in a recorder's first chunk), so start a fresh recorder.
+            socketRef.current.on('restart_audio', () => {
+                const old = mediaRecorderRef.current;
+                if (!old || old.state === 'inactive') return;
+                old.ondataavailable = null;
+                old.stop();
+                createRecorder();
+                mediaRecorderRef.current.start(200);
+                if (isPausedRef.current) mediaRecorderRef.current.pause();
+            });
+
             // Log connection errors — do NOT stopRecording here (that breaks local too)
             socketRef.current.on('connect_error', (err) => {
                 console.error('[Socket] Connection error:', err.message, '| Backend URL:', backendUrl);
@@ -381,16 +428,9 @@ export function useInterviewCopilot() {
 
             socketRef.current.on('interviewer_transcription', (data) => {
                 if (data.text) {
-                    // Update the last accumulating interviewer entry, or create a new one
-                    setTranscript(prev => {
-                        const last = prev[prev.length - 1];
-                        if (last && last.role === 'interviewer' && last.accumulating) {
-                            // Replace last entry with updated text
-                            return [...prev.slice(0, -1), { role: 'interviewer', text: data.text, accumulating: true }];
-                        }
-                        // New question started — add fresh entry
-                        return [...prev, { role: 'interviewer', text: data.text, accumulating: true }];
-                    });
+                    // Update the open question, or start a new one
+                    const entry = { role: 'interviewer', text: data.text, accumulating: true };
+                    setTranscript(prev => updateLast(prev, isOpenQuestion, () => entry) || [...prev, entry]);
                     setInterimTranscript(""); // Clear interim when final
                 }
             });
@@ -416,27 +456,18 @@ export function useInterviewCopilot() {
 
             socketRef.current.on('ai_answer_chunk', (data) => {
                 if (data.text) {
-                    // Append chunk to the last streaming AI entry, or create a new one
-                    setTranscript(prev => {
-                        const last = prev[prev.length - 1];
-                        if (last && last.role === 'ai' && last.streaming) {
-                            return [...prev.slice(0, -1), { role: 'ai', text: last.text + data.text, streaming: true }];
-                        }
-                        return [...prev, { role: 'ai', text: data.text, streaming: true }];
-                    });
+                    // Append to the answer being written, even if the interviewer has spoken since
+                    setTranscript(prev =>
+                        updateLast(prev, isStreaming, (item) => ({ ...item, text: item.text + data.text }))
+                        || [...prev, { role: 'ai', text: data.text, streaming: true }]);
                 }
             });
 
             // Specifics in the answer that the resume doesn't back up
             socketRef.current.on('ai_answer_flags', (data) => {
                 if (data.items?.length) {
-                    setTranscript(prev => {
-                        const last = prev[prev.length - 1];
-                        if (last && last.role === 'ai') {
-                            return [...prev.slice(0, -1), { ...last, flags: data.items }];
-                        }
-                        return prev;
-                    });
+                    setTranscript(prev =>
+                        updateLast(prev, (item) => item.role === 'ai', (item) => ({ ...item, flags: data.items })) || prev);
                 }
             });
 
@@ -448,14 +479,14 @@ export function useInterviewCopilot() {
             });
 
             socketRef.current.on('ai_answer_done', () => {
-                // Mark the last AI entry as finalized
-                setTranscript(prev => {
-                    const last = prev[prev.length - 1];
-                    if (last && last.role === 'ai' && last.streaming) {
-                        return [...prev.slice(0, -1), { role: 'ai', text: last.text }];
-                    }
-                    return prev;
-                });
+                setTranscript(prev =>
+                    updateLast(prev, isStreaming, (item) => ({ role: 'ai', text: item.text })) || prev);
+            });
+
+            // The server is answering this question now, so later speech starts a new bubble
+            socketRef.current.on('question_taken', () => {
+                setTranscript(prev =>
+                    updateLast(prev, isOpenQuestion, (item) => ({ role: 'interviewer', text: item.text })) || prev);
             });
 
             // Keep the mic running and let socket.io reconnect; 'connect' re-sends resume/options on success.
@@ -504,7 +535,9 @@ export function useInterviewCopilot() {
             socketRef.current.off('ai_answer');
             socketRef.current.off('ai_answer_flags');
             socketRef.current.off('ai_answer_done');
+            socketRef.current.off('question_taken');
             socketRef.current.off('connect_error');
+            socketRef.current.off('restart_audio');
             socketRef.current.off('error');
             socketRef.current.off('disconnect');
             socketRef.current.emit('end_session'); // lets the server free its Deepgram sockets right away
@@ -532,21 +565,9 @@ export function useInterviewCopilot() {
             // Auto-pause the mic so the user can speak the answer undisturbed.
             // Not needed for system audio, which never picks up the user's own voice.
             if (audioSource === 'mic' && !isPausedRef.current) {
-                isPausedRef.current = true;
-                setIsPaused(true);
+                setPaused(true);
                 setInterimTranscript(""); // Hide the LISTENING... bubble immediately
-                // Start KeepAlive to keep Deepgram connection alive while paused
-                startKeepAlive();
             }
-
-            // Finalize the current accumulating entry (remove accumulating flag)
-            setTranscript(prev => {
-                const last = prev[prev.length - 1];
-                if (last && last.role === 'interviewer' && last.accumulating) {
-                    return [...prev.slice(0, -1), { role: 'interviewer', text: last.text }];
-                }
-                return prev;
-            });
         }
     };
 
@@ -554,16 +575,12 @@ export function useInterviewCopilot() {
         setTranscript([]);
         setInterimTranscript("");
         // Auto-resume if paused
-        if (isPausedRef.current) {
-            isPausedRef.current = false;
-            setIsPaused(false);
-            stopKeepAlive();
-        }
+        if (isPausedRef.current) setPaused(false);
         // Also clear the backend buffer so old text doesn't mix in
         if (socketRef.current?.connected) {
             socketRef.current.emit('clear_buffer');
         }
-    }, [stopKeepAlive]);
+    }, [setPaused]);
 
     return {
         resume,

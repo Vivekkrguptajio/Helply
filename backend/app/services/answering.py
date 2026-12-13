@@ -84,6 +84,7 @@ async def answer_now(sid: str):
     session["buffer"] = ""
     session["last_question"] = question
     try:
+        await sio.emit("question_taken", {}, to=sid)  # the browser closes that question's bubble
         await stream_answer(
             sid, question, session["resume"], list(session["history"]),
             session["length"], session["context"],

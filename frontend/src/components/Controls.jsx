@@ -4,6 +4,8 @@ export function Controls({ audioSource, onChangeAudioSource, autoAnswer, onChang
     return (
         <div className="px-3 py-3 md:p-6 backdrop-blur-md bg-black/40 border-t border-white/10 shrink-0 z-10 w-full"
             style={{ paddingBottom: 'max(0.75rem, var(--safe-bottom))' }}
+            // A mouse click must not leave focus on a button, or Space would press it again
+            onMouseDown={(e) => { if (e.target.closest('button')) e.preventDefault(); }}
         >
             <div className="max-w-2xl mx-auto flex flex-col gap-2.5 md:gap-3">
                 {!isRecording && (
@@ -101,35 +103,12 @@ export function Controls({ audioSource, onChangeAudioSource, autoAnswer, onChang
                             <span>Get AI Answer</span>
                             <span className="hidden md:inline text-xs font-normal opacity-60">(Space)</span>
                         </button>
-                        {/* Pause + Clear + Stop — side by side */}
+                        {/* Clear + Stop, kept small and away from the thumb */}
                         <div className="flex flex-row gap-2 md:gap-3">
-                            <button
-                                onClick={onTogglePause}
-                                className={`relative flex-1 py-3 md:py-4 text-sm md:text-base font-bold rounded-2xl active:scale-[0.97] transition-all duration-300 flex items-center justify-center gap-1.5 tap-target ${isPaused
-                                    ? "text-amber-400 bg-amber-500/10 border border-amber-500/30 shadow-[0_0_20px_rgba(251,191,36,0.15)] hover:bg-amber-500/20"
-                                    : "text-blue-400 bg-blue-500/10 border border-blue-500/30 shadow-[0_0_20px_rgba(59,130,246,0.15)] hover:bg-blue-500/20"
-                                    }`}
-                            >
-                                {isPaused ? (
-                                    <>
-                                        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                                            <path d="M8 5v14l11-7z" />
-                                        </svg>
-                                        <span>Resume</span>
-                                    </>
-                                ) : (
-                                    <>
-                                        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                                            <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
-                                        </svg>
-                                        <span>Pause</span>
-                                    </>
-                                )}
-                            </button>
                             {/* Clear All Chat */}
                             <button
                                 onClick={onClearAll}
-                                className="relative flex-1 py-3 md:py-4 text-sm md:text-base font-bold text-zinc-400 bg-white/5 border border-white/10 rounded-2xl active:scale-[0.97] transition-all duration-300 hover:bg-white/10 hover:text-zinc-200 flex items-center justify-center gap-1.5 tap-target"
+                                className="relative flex-1 py-2.5 text-sm md:text-base font-bold text-zinc-400 bg-white/5 border border-white/10 rounded-2xl active:scale-[0.97] transition-all duration-300 hover:bg-white/10 hover:text-zinc-200 flex items-center justify-center gap-1.5 tap-target"
                             >
                                 {/* Broom / Clear icon */}
                                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -139,7 +118,7 @@ export function Controls({ audioSource, onChangeAudioSource, autoAnswer, onChang
                             </button>
                             <button
                                 onClick={onStop}
-                                className="relative flex-1 py-3 md:py-4 text-sm md:text-base font-bold text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-2xl shadow-[0_0_20px_rgba(244,63,94,0.15)] active:scale-[0.97] transition-all duration-300 hover:bg-rose-500/20 hover:shadow-[0_0_25px_rgba(244,63,94,0.25)] flex items-center justify-center gap-1.5 tap-target"
+                                className="relative flex-1 py-2.5 text-sm md:text-base font-bold text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-2xl shadow-[0_0_20px_rgba(244,63,94,0.15)] active:scale-[0.97] transition-all duration-300 hover:bg-rose-500/20 hover:shadow-[0_0_25px_rgba(244,63,94,0.25)] flex items-center justify-center gap-1.5 tap-target"
                             >
                                 <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
                                     <rect x="6" y="6" width="12" height="12" rx="1" />
@@ -147,6 +126,30 @@ export function Controls({ audioSource, onChangeAudioSource, autoAnswer, onChang
                                 <span>Stop</span>
                             </button>
                         </div>
+                        {/* Pause / Resume: the most used button, so it is the biggest and at the bottom */}
+                        <button
+                            onClick={onTogglePause}
+                            className={`relative w-full py-6 md:py-6 text-xl md:text-2xl font-bold rounded-2xl active:scale-[0.97] transition-all duration-300 flex items-center justify-center gap-2 tap-target select-none ${isPaused
+                                ? "text-amber-400 bg-amber-500/10 border border-amber-500/30 shadow-[0_0_20px_rgba(251,191,36,0.15)] hover:bg-amber-500/20"
+                                : "text-blue-400 bg-blue-500/10 border border-blue-500/30 shadow-[0_0_20px_rgba(59,130,246,0.15)] hover:bg-blue-500/20"
+                                }`}
+                        >
+                            {isPaused ? (
+                                <>
+                                    <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
+                                        <path d="M8 5v14l11-7z" />
+                                    </svg>
+                                    <span>Resume: interviewer speaking</span>
+                                </>
+                            ) : (
+                                <>
+                                    <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
+                                        <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
+                                    </svg>
+                                    <span>Pause: my turn</span>
+                                </>
+                            )}
+                        </button>
                     </div>
                 )}
             </div>

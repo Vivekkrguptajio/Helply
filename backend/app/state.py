@@ -19,6 +19,10 @@ def new_session() -> dict[str, Any]:
         "cleanup_task": None,                      # pending expiry after the socket dropped (None while connected)
         "connecting": set(),                      # keys ("ws"/"ws_user") whose Deepgram socket is still opening
         "pending": {"ws": [], "ws_user": []},     # audio that arrived before that socket was ready
+        "need_header": False,       # the interviewer socket is new and hasn't received a stream header yet
+        "restart_asked_at": 0.0,    # last time the browser was asked to restart its recorder
+        "finalized": None,          # asyncio.Event set when Deepgram has flushed the last words
+        "finalizing": False,        # a manual answer is waiting for those words
     }
 
 
